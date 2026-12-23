@@ -10,7 +10,7 @@ does not exist
 require zonefile
 
 query IIIII
-SELECT r.* FROM read_text('test/sql/example.com.zone'), unnest(zone_records(content)) t(r);
+SELECT r.* FROM read_text('test/sql/example.com.zone'), unnest(zone_records(content)) t(r) ORDER BY r.line;
 ----
 example.com.	3600	SOA	ns1.example.net. admin.example.com. 2026122301 7200 3600 1209600 3600	3
 example.com.	3600	NS	ns1.example.net.	4
@@ -22,7 +22,9 @@ example.com.	3600	TXT	v=spf1 include:_spf.example.net ~all	9
 _dmarc.example.com.	3600	TXT	v=DMARC1; p=none	10
 
 query III
-SELECT p.* FROM read_text('test/sql/example.com.zone'), unnest(zone_problems(content)) t(p);
+SELECT p.*
+FROM read_text('test/sql/example.com.zone'), unnest(zone_problems(content)) t(p)
+ORDER BY filename, p.line;
 ----
 8	error	The dot at the end is missing, so DNS reads mail.example.com.example.com.
 

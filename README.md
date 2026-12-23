@@ -9,12 +9,13 @@ LOAD zonefile;
 
 -- Every record of every domain
 SELECT filename, r.*
-FROM read_text('zones/*.db'), unnest(zone_records(content)) t(r);
+FROM read_text('zones/*.db'), unnest(zone_records(content)) t(r)
+ORDER BY filename, r.line;
 
 -- What will not work
 SELECT filename, p.*
 FROM read_text('zones/*.db'), unnest(zone_problems(content)) t(p)
-ORDER BY filename, line;
+ORDER BY filename, p.line;
 ```
 
 | line | level | message |
@@ -83,8 +84,9 @@ WHERE len(list_filter(zone_records(content), lambda r: starts_with(r.name, '_dma
 - **DMARC**: unknown and misspelled tags, wrong values, what the standard of 2026 (RFC 9989) removed, reports to another domain.
 - **The file**: brackets and quotation marks that are never closed, a zone without name servers.
 
-The same checks run while you type in Sublime Text, with [DNS Zone Check](https://github.com/arabyhost/dns-zone-check).
-Random zone files are given to both, and both have to say the same.
+The same checks run in the browser, on the [zone file checker](https://arabyhost.com/en/tools/zone-file-checker/) of ArabyHost,
+and while you type in Sublime Text, with [DNS Zone Check](https://github.com/arabyhost/dns-zone-check). Random zone files are
+given to all three, and all have to say the same.
 
 ## Building
 
