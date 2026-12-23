@@ -1,0 +1,31 @@
+name: Build and test
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  core:
+    name: The checks alone, with memory checks
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build
+        run: g++ -std=c++17 -O1 -g -Wall -Wextra -Wpedantic -Wshadow -Werror -fsanitize=address,undefined -fno-sanitize-recover=all -Isrc/include src/address.cpp src/checks.cpp src/mail.cpp src/parser.cpp test/core/core.cpp -o core
+      - name: Test
+        run: python3 test/core/test_core.py ./core
+
+  extension:
+    name: Build extension binaries
+    uses: duckdb/extension-ci-tools/.github/workflows/_extension_distribution.yml@v2.0-cyanoptera
+    with:
+      duckdb_version: v2.0.1
+      ci_tools_version: v2.0-cyanoptera
+      extension_name: zonefile
+      extra_toolchains: python3
+      exclude_archs: wasm_mvp;wasm_eh;wasm_threads

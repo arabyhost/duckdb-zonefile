@@ -1,0 +1,101 @@
+# name: test/sql/zonefile.test
+# description: DNS zone files as tables
+# group: [zonefile]
+
+statement error
+SELECT zone_records('');
+----
+does not exist
+
+require zonefile
+
+query IIIII
+SELECT r.* FROM read_text('test/sql/example.com.zone'), unnest(zone_records(content)) t(r);
+----
+example.com.	3600	SOA	ns1.example.net. admin.example.com. 2026122301 7200 3600 1209600 3600	3
+example.com.	3600	NS	ns1.example.net.	4
+example.com.	3600	NS	ns2.example.net.	5
+example.com.	300	A	203.0.113.10	6
+www.example.com.	3600	CNAME	example.com.	7
+example.com.	3600	MX	10 mail.example.com.example.com.	8
+example.com.	3600	TXT	v=spf1 include:_spf.example.net ~all	9
+_dmarc.example.com.	3600	TXT	v=DMARC1; p=none	10
+
+query III
+SELECT p.* FROM read_text('test/sql/example.com.zone'), unnest(zone_problems(content)) t(p);
+----
+8	error	The dot at the end is missing, so DNS reads mail.example.com.example.com.
+
+# A file that does not say its name, without a time to live
+query IIII
+SELECT r.name, r.ttl, r.type, r.data FROM (SELECT unnest(zone_records(E'@ A 192.0.2.1\nwww CNAME @')) AS r);
+----
+@	NULL	A	192.0.2.1
+www	NULL	CNAME	@
+
+query II
+SELECT r.name, r.data FROM (SELECT unnest(zone_records(E'@ A 192.0.2.1\nwww CNAME @', 'Example.com')) AS r);
+----
+example.com.	192.0.2.1
+www.example.com.	example.com.
+
+query IIII
+SELECT zone_records(NULL), zone_problems(NULL, 'example.com'), len(zone_records('')) = 0, len(zone_records('@ A 192.0.2.1', NULL));
+----
+NULL	NULL	true	1
+
+# Many files at once, some of them empty or missing
+query IIII
+SELECT count(*), count(records), sum(len(records)), sum(len(problems))
+FROM (SELECT zone_records(z, 'example.com') AS records, zone_problems(z, 'example.com') AS problems
+      FROM (SELECT CASE i % 4 WHEN 0 THEN NULL WHEN 1 THEN '' ELSE repeat(format(E'www{} A 10.0.0.1\n', i), i % 4) END AS z
+            FROM range(20000) t(i)));
+----
+20000	15000	25000	40000
+
+query I
+SELECT count(DISTINCT r.name) FROM (SELECT unnest(zone_records(format(E'www{} A 192.0.2.1\n', i), 'example.com')) AS r FROM range(9000) t(i));
+----
+9000
+
+# Every fault of a mail record
+query I
+SELECT p.message FROM (SELECT unnest(zone_problems('@ TXT "v=spf1 a +all"', 'example.com')) AS p);
+----
+“+all” lets every server in the world send mail as example.com. End with ~all or -all.
+
+# The questions of the README
+query II
+SELECT parse_filename(filename), r.name
+FROM read_text('test/sql/*.zone'), unnest(zone_records(content)) t(r)
+WHERE r.type = 'A' AND r.data = '203.0.113.10';
+----
+example.com.zone	example.com.
+
+statement ok
+CREATE MACRO records(file) AS TABLE
+    SELECT r.name, r.type, r.data FROM read_text(file), unnest(zone_records(content)) t(r) WHERE r.type <> 'SOA';
+
+statement ok
+COPY (SELECT replace(content, '203.0.113.10', '203.0.113.20') FROM read_text('test/sql/example.com.zone'))
+TO '__TEST_DIR__/after.zone' (FORMAT csv, HEADER false, QUOTE '', ESCAPE '', DELIMITER '|');
+
+query IIII rowsort
+SELECT 'gone' AS change, * FROM (FROM records('test/sql/example.com.zone') EXCEPT FROM records('__TEST_DIR__/after.zone'))
+UNION ALL
+SELECT 'new', * FROM (FROM records('__TEST_DIR__/after.zone') EXCEPT FROM records('test/sql/example.com.zone'));
+----
+gone	example.com.	A	203.0.113.10
+new	example.com.	A	203.0.113.20
+
+query I
+SELECT count(*)
+FROM read_text('test/sql/*.zone')
+WHERE len(list_filter(zone_records(content), lambda r: starts_with(r.name, '_dmarc.') AND r.data ILIKE 'v=DMARC1%')) = 0;
+----
+0
+
+query I
+SELECT count(*) FROM read_text('test/sql/*.zone'), unnest(zone_problems(content, parse_filename(filename, true))) t(p);
+----
+1

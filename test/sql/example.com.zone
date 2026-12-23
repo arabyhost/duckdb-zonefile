@@ -1,0 +1,10 @@
+$ORIGIN example.com.
+$TTL 3600
+@       IN SOA ns1.example.net. admin ( 2026122301 7200 3600 1209600 3600 )
+@       IN NS  ns1.example.net.
+@       IN NS  ns2.example.net.
+@       300 A  203.0.113.10
+www     CNAME  @
+@       MX     10 mail.example.com      ; the dot at the end is missing
+@       TXT    "v=spf1 include:_spf.example.net " "~all"
+_dmarc  TXT    "v=DMARC1; p=none"
