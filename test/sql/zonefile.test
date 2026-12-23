@@ -69,7 +69,7 @@ SELECT p.message FROM (SELECT unnest(zone_problems('@ TXT "v=spf1 a +all"', 'exa
 # The questions of the README
 query II
 SELECT parse_filename(filename), r.name
-FROM read_text('test/sql/*.zone'), unnest(zone_records(content)) t(r)
+FROM read_text('test/sql/*.com.zone'), unnest(zone_records(content)) t(r)
 WHERE r.type = 'A' AND r.data = '203.0.113.10';
 ----
 example.com.zone	example.com.
@@ -92,12 +92,12 @@ new	example.com.	A	203.0.113.20
 
 query I
 SELECT count(*)
-FROM read_text('test/sql/*.zone')
+FROM read_text('test/sql/*.com.zone')
 WHERE len(list_filter(zone_records(content), lambda r: starts_with(r.name, '_dmarc.') AND r.data ILIKE 'v=DMARC1%')) = 0;
 ----
 0
 
 query I
-SELECT count(*) FROM read_text('test/sql/*.zone'), unnest(zone_problems(content, parse_filename(filename, true))) t(p);
+SELECT count(*) FROM read_text('test/sql/*.com.zone'), unnest(zone_problems(content, parse_filename(filename, true))) t(p);
 ----
 1
